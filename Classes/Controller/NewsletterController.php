@@ -35,7 +35,7 @@ class NewsletterController extends ActionController
     {
         $newsletter = $this->getNewsletters();
 
-        $this->view->assign('data', $this->configurationManager->getContentObject()->data);
+        $this->view->assign('data', $this->request->getAttribute('currentContentObject')->data);
         $this->view->assign('receiver', $receiver ?? new RegistrationRequest());
         $this->view->assign('newsletter', $newsletter);
 
@@ -53,11 +53,12 @@ class NewsletterController extends ActionController
             $this->redirect('optinForm');
         }
 
-        $groupId = $receiver->groupId;
-        $formId = (int)$this->configurationService->getCurrentNewsletters()[$groupId]['formId'];
-        $subscription = new Subscriber($receiver->email, $groupId, $formId);
+        foreach ($receiver->getGroups() as $groupId) {
+            $formId = (int)$this->configurationService->getCurrentNewsletters()[$groupId]['formId'];
+            $subscription = new Subscriber($receiver->email, $groupId, $formId);
 
-        $this->subscriptionService->subscribe($subscription);
+            $this->subscriptionService->subscribe($subscription);
+        }
 
         $uri = $this->uriBuilder->reset()->setCreateAbsoluteUri(true)->setTargetPageUid((int)$this->settings['redirect']['optin'])->build();
 
@@ -73,7 +74,7 @@ class NewsletterController extends ActionController
     {
         $newsletter = $this->getNewsletters();
 
-        $this->view->assign('data', $this->configurationManager->getContentObject()->data);
+        $this->view->assign('data', $this->request->getAttribute('currentContentObject')->data);
         $this->view->assign('receiver', $receiver ?? new RegistrationRequest());
         $this->view->assign('newsletter', $newsletter);
 
@@ -91,11 +92,12 @@ class NewsletterController extends ActionController
             return $this->redirect('optinForm');
         }
 
-        $groupId = $receiver->groupId;
-        $formId = (int)$this->configurationService->getCurrentNewsletters()[$groupId]['formId'];
-        $subscription = new Subscriber($receiver->email, $groupId, $formId);
+        foreach ($receiver->getGroups() as $groupId) {
+            $formId = (int)$this->configurationService->getCurrentNewsletters()[$groupId]['formId'];
+            $subscription = new Subscriber($receiver->email, $groupId, $formId);
 
-        $this->subscriptionService->unsubscribe($subscription);
+            $this->subscriptionService->unsubscribe($subscription);
+        }
 
         $uri = $this->uriBuilder->reset()->setCreateAbsoluteUri(true)->setTargetPageUid((int)$this->settings['redirect']['optout'])->build();
 

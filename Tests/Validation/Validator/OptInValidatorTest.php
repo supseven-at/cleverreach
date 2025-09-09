@@ -52,12 +52,25 @@ class OptInValidatorTest extends LocalBaseTestCase
         ];
     }
 
-    public function testValidateCorrect(): void
+    public function testValidateCorrectSingle(): void
     {
         $api = $this->createMock(ApiService::class);
         $api->expects(self::any())->method('getReceiverOfGroup')->willReturn(null);
 
         $receiver = new RegistrationRequest('abc@domain.tld', true, 1);
+
+        $subject = new OptinValidator($api, $this->getConfigurationServiceStub());
+        $result = $subject->validate($receiver);
+
+        self::assertSame([], $result->getFlattenedErrors());
+    }
+
+    public function testValidateCorrectMulti(): void
+    {
+        $api = $this->createMock(ApiService::class);
+        $api->expects(self::exactly(3))->method('getReceiverOfGroup')->willReturn(null);
+
+        $receiver = new RegistrationRequest('abc@domain.tld', true, 1, [67, 89]);
 
         $subject = new OptinValidator($api, $this->getConfigurationServiceStub());
         $result = $subject->validate($receiver);
@@ -93,6 +106,14 @@ class OptInValidatorTest extends LocalBaseTestCase
             1 => [
                 'label'  => 'FirstNewsletter',
                 'formId' => '2',
+            ],
+            67 => [
+                'label'  => 'Second Newsletter',
+                'formId' => '76',
+            ],
+            89 => [
+                'label'  => 'Third Newsletter',
+                'formId' => '98',
             ],
         ]);
 

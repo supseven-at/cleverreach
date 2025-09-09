@@ -60,8 +60,8 @@ class ApiService implements SingletonInterface
             $registryValue = $this->registry->get('cleverreach', $registryKey, []);
             $now = $this->context->getAspect('date')->getDateTime()->getTimestamp();
 
-            if (!empty($registryValue['token']) && !$registryValue['expires']) {
-                if ($now > $registryValue['expires']) {
+            if (!empty($registryValue['token']) && !empty($registryValue['expires'])) {
+                if ($now < $registryValue['expires']) {
                     $token = $registryValue['token'];
                 }
             }

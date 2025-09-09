@@ -30,14 +30,14 @@ class RegistrationRequest
     {
         $ids = [];
 
-        if ($this->groupId) {
-            $ids[] = $this->groupId;
+        foreach ([$this->groupId, ...$this->groupIds] as $groupId) {
+            $id = (int)$groupId;
+
+            if ($id > 0) {
+                $ids[$id] = true;
+            }
         }
 
-        if ($this->groupIds) {
-            $ids = array_merge($ids, $this->groupIds);
-        }
-
-        return $ids;
+        return array_keys($ids);
     }
 }

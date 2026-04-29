@@ -73,6 +73,14 @@ class PluginNameUpdater implements UpgradeWizardInterface
     protected function getRecords(): array
     {
         $connectionPool = GeneralUtility::makeInstance(ConnectionPool::class);
+
+        $connection = $connectionPool->getConnectionForTable('tt_content');
+        $ttContentTable = $connection->createSchemaManager()->introspectTable('tt_content');
+
+        if (!$ttContentTable->hasColumn('list_type')) {
+            return [];
+        }
+
         $queryBuilder = $connectionPool->getQueryBuilderForTable('tt_content');
         $queryBuilder->getRestrictions()->removeAll()->add(GeneralUtility::makeInstance(DeletedRestriction::class));
 

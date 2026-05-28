@@ -63,6 +63,8 @@ class CleverreachFinisher extends AbstractFinisher
                         case 'groupId':
                             $groupId = (int)filter_var($value, FILTER_SANITIZE_NUMBER_INT);
                             break;
+                        case 'tags':
+                            $tags = (array)$value;
                         default:
                             $attributes[$properties['cleverreachField']] = $value;
                     }
@@ -82,7 +84,7 @@ class CleverreachFinisher extends AbstractFinisher
 
         if ($mode && $email) {
             if ($mode === ApiService::MODE_OPTIN) {
-                $receiver = Receiver::create($email, $attributes);
+                $receiver = Receiver::create($email, $attributes, $tags);
                 $this->api->addReceiversToGroup($receiver, $groupId);
                 $this->api->sendSubscribeMail($email, $formId, $groupId);
             } elseif ($mode === ApiService::MODE_OPTOUT) {

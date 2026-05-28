@@ -23,7 +23,8 @@ class Receiver
         public readonly int $deactivated,
         public readonly int $registered,
         public readonly array $attributes,
-        public readonly array $globalAttributes = []
+        public readonly array $globalAttributes = [],
+        public readonly array $tags = []
     ) {
     }
 
@@ -39,6 +40,7 @@ class Receiver
             'registered'        => $this->registered,
             'attributes'        => $this->attributes ?: null,
             'global_attributes' => $this->attributes ?: null,
+            'tags'              => $this->tags ?: null,
             'source'            => 'TYPO3',
         ];
     }
@@ -56,10 +58,11 @@ class Receiver
             (int)$data['registered'],
             (array)($data['attributes'] ?? []),
             (array)($data['global_attributes'] ?? []),
+            (array)($data['tags'] ?? []),
         );
     }
 
-    public static function create(string $mail, array $attributes = []): Receiver
+    public static function create(string $mail, array $attributes = [], array $tags = []): Receiver
     {
         return new self(
             $mail,
@@ -68,6 +71,7 @@ class Receiver
             (int)($GLOBALS['EXEC_TIME'] ?? time()),
             $attributes,
             [],
+            $tags,
         );
     }
 

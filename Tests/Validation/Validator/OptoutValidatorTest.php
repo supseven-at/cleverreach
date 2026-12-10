@@ -85,16 +85,12 @@ class OptoutValidatorTest extends LocalBaseTestCase
     {
         $config = $this->createStub(ConfigurationService::class);
         $config->method('isTestEmail')->willReturn(false);
-        $config->method('getNewsletterForGroup')->willReturnCallback(function ($groupId) {
-            return match ($groupId) {
-                1 => [
-                    'groupId' => 1,
-                    'label'   => 'FirstNewsletter',
-                    'formId'  => '2',
-                ],
-                default => null,
-            };
-        });
+        $config->method('getCurrentNewsletters')->willReturn([
+            1 => [
+                'label'  => 'FirstNewsletter',
+                'formId' => '2',
+            ],
+        ]);
 
         return $config;
     }

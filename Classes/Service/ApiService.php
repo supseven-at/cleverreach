@@ -6,8 +6,13 @@ namespace Supseven\Cleverreach\Service;
 
 use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\RequestOptions;
 use Psr\Log\LoggerInterface;
 use Supseven\Cleverreach\DTO\Receiver;
+use TYPO3\CMS\Core\Context\Context;
+use TYPO3\CMS\Core\Http\RequestFactory;
+use TYPO3\CMS\Core\Http\Uri;
+use TYPO3\CMS\Core\Registry;
 use TYPO3\CMS\Core\SingletonInterface;
 
 class ApiService implements SingletonInterface
@@ -21,11 +26,17 @@ class ApiService implements SingletonInterface
      * @param ConfigurationService $configurationService
      * @param RestService $rest
      * @param LoggerInterface $logger
+     * @param Registry $registry
+     * @param Context $context
+     * @param RequestFactory $requestFactory
      */
     public function __construct(
         private readonly ConfigurationService $configurationService,
         private readonly RestService $rest,
-        private readonly LoggerInterface $logger
+        private readonly LoggerInterface $logger,
+        private readonly Registry $registry,
+        private readonly Context $context,
+        private readonly RequestFactory $requestFactory,
     ) {
     }
 
@@ -40,22 +51,50 @@ class ApiService implements SingletonInterface
             return;
         }
 
-        $this->rest->setUrl($this->configurationService->getRestUrl());
+        $baseUri = new Uri($this->configurationService->getRestUrl());
+        $this->rest->setUrl((string)$baseUri);
 
         try {
-            //skip this part if you have an OAuth access token
-            $token = $this->rest->post(
-                '/login',
-                [
-                    'client_id' => $this->configurationService->getClientId(),
-                    'login'     => $this->configurationService->getLoginName(),
-                    'password'  => $this->configurationService->getPassword(),
-                ]
-            );
+            $token = null;
+            $registryKey = 'token_' . hash('xxh3', $this->configurationService->getLoginName());
+            $registryValue = $this->registry->get('cleverreach', $registryKey, []);
+            $now = $this->context->getAspect('date')->getDateTime()->getTimestamp();
+
+            if (!empty($registryValue['token']) && !empty($registryValue['expires'])) {
+                if ($now < $registryValue['expires']) {
+                    $token = $registryValue['token'];
+                }
+            }
+
+            if (!$token) {
+                $options = [
+                    RequestOptions::FORM_PARAMS => [
+                        'grant_type' => 'client_credentials',
+                    ],
+                    RequestOptions::AUTH => [
+                        $this->configurationService->getLoginName(),
+                        $this->configurationService->getPassword(),
+                    ],
+                ];
+
+                $loginUrl = (string)$baseUri->withPath('/oauth/token.php');
+                $response = $this->requestFactory->request($loginUrl, 'POST', $options);
+                $body = (string)$response->getBody();
+                $data = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+
+                if (is_array($data) && !empty($data['expires_in']) && !empty($data['access_token'])) {
+                    $expires = $now + $data['expires_in'] - 1;
+                    $token = $data['access_token'];
+                    $this->registry->set('cleverreach', $registryKey, compact('token', 'expires'));
+                } else {
+                    throw new \UnexpectedValueException('Could not fetch access token with given credentials.');
+                }
+            }
+
             $this->rest->setBearerToken($token);
             $this->connected = true;
-        } catch (GuzzleException $ex) {
-            $this->logger->alert('cannot login at cleverreach: ' . $ex->getMessage(), [$ex]);
+        } catch (\Throwable $exception) {
+            $this->logger->alert('cannot login at cleverreach: ' . $exception->getMessage(), compact('exception'));
         }
     }
 

@@ -8,6 +8,7 @@ use Supseven\Cleverreach\DTO\RegistrationRequest;
 use Supseven\Cleverreach\Service\ApiService;
 use Supseven\Cleverreach\Service\ConfigurationService;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Core\Utility\MathUtility;
 use TYPO3\CMS\Extbase\Validation\Error;
 use TYPO3\CMS\Extbase\Validation\Validator\AbstractValidator;
 
@@ -40,18 +41,25 @@ class OptoutValidator extends AbstractValidator
             $this->result->forProperty('email')->addError(new Error('Email invalid', 20002));
         }
 
-        $newsletter = $this->configurationService->getNewsletterForGroup($value->groupId);
+        $newsletters = $this->configurationService->getCurrentNewsletters();
 
-        if (!is_array($newsletter) || empty($newsletter['formId'])) {
+        if (empty($newsletters)) {
+            $this->result->forProperty('groupId')->addError(new Error('no group IDs configured', 1594195300));
+        }
+
+        if (empty($value->getGroups()) || count($value->getGroups()) > count($newsletters)) {
             $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 20004));
         }
 
-        if ($this->configurationService->isTestEmail($email)) {
-            return;
-        }
-
-        if (!$this->apiService->isReceiverOfGroup($value->email, $value->groupId)) {
-            $this->addError('not subscribed', 20005);
+        foreach ($value->getGroups() as $groupId) {
+            if (strlen((string)$groupId) < 1 || strlen((string)$groupId) > 32 || !MathUtility::canBeInterpretedAsInteger($groupId)) {
+                $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 10004));
+            } elseif (empty($newsletters[$groupId]['formId'])) {
+                $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 20004));
+            } elseif (!$this->configurationService->isTestEmail($email)
+                && !$this->apiService->isReceiverOfGroup($value->email, $groupId)) {
+                $this->result->forProperty('groupId')->addError(new Error('not subscribed', 20005));
+            }
         }
     }
 }

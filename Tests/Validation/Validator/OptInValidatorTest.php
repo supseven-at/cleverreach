@@ -56,8 +56,7 @@ class OptInValidatorTest extends LocalBaseTestCase
         ];
     }
 
-    #[Test]
-    public function testValidateCorrect(): void
+    public function testValidateCorrectSingle(): void
     {
         $api = $this->createMock(ApiService::class);
         $api->expects(self::any())->method('getReceiverOfGroup')->willReturn(null);
@@ -70,7 +69,19 @@ class OptInValidatorTest extends LocalBaseTestCase
         self::assertSame([], $result->getFlattenedErrors());
     }
 
-    #[Test]
+    public function testValidateCorrectMulti(): void
+    {
+        $api = $this->createMock(ApiService::class);
+        $api->expects(self::exactly(3))->method('getReceiverOfGroup')->willReturn(null);
+
+        $receiver = new RegistrationRequest('abc@domain.tld', true, 1, [67, 89]);
+
+        $subject = new OptinValidator($api, $this->getConfigurationServiceStub());
+        $result = $subject->validate($receiver);
+
+        self::assertSame([], $result->getFlattenedErrors());
+    }
+
     public function testValidateRegistered(): void
     {
         $apiResult = new Receiver('', 1234, 0, 12345, []);
@@ -95,16 +106,20 @@ class OptInValidatorTest extends LocalBaseTestCase
     {
         $config = $this->createStub(ConfigurationService::class);
         $config->method('isTestEmail')->willReturn(false);
-        $config->method('getNewsletterForGroup')->willReturnCallback(function ($groupId) {
-            return match ($groupId) {
-                1 => [
-                    'groupId' => 1,
-                    'label'   => 'FirstNewsletter',
-                    'formId'  => '2',
-                ],
-                default => null,
-            };
-        });
+        $config->method('getCurrentNewsletters')->willReturn([
+            1 => [
+                'label'  => 'FirstNewsletter',
+                'formId' => '2',
+            ],
+            67 => [
+                'label'  => 'Second Newsletter',
+                'formId' => '76',
+            ],
+            89 => [
+                'label'  => 'Third Newsletter',
+                'formId' => '98',
+            ],
+        ]);
 
         return $config;
     }

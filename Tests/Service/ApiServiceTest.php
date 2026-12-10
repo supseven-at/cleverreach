@@ -7,6 +7,7 @@ namespace Supseven\Cleverreach\Tests\Service;
 use GuzzleHttp\Exception\BadResponseException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\RequestOptions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
@@ -14,6 +15,12 @@ use Supseven\Cleverreach\DTO\Receiver;
 use Supseven\Cleverreach\Service\ApiService;
 use Supseven\Cleverreach\Service\RestService;
 use Supseven\Cleverreach\Tests\LocalBaseTestCase;
+use TYPO3\CMS\Core\Context\Context;
+use TYPO3\CMS\Core\Context\DateTimeAspect;
+use TYPO3\CMS\Core\Http\RequestFactory;
+use TYPO3\CMS\Core\Http\Stream;
+use TYPO3\CMS\Core\Http\Uri;
+use TYPO3\CMS\Core\Registry;
 
 /**
  * @author Georg Großberger <g.grossberger@supseven.at>
@@ -23,20 +30,69 @@ class ApiServiceTest extends LocalBaseTestCase
     #[Test]
     public function testConnect(): void
     {
-        $params = [
-            'client_id' => 123,
-            'login'     => 'abc',
-            'password'  => 'def',
-        ];
 
         $token = 'abcdef';
 
+        $now = new \DateTimeImmutable();
+        $timeAspect = new DateTimeAspect($now);
+        $context = new Context();
+        $context->setAspect('date', $timeAspect);
+
+        $config = $this->getConfiguration();
+
+        $item = [
+            'token'   => $token,
+            'expires' => $now->getTimestamp() + 3600 - 1,
+        ];
+
+        $registry = $this->createMock(Registry::class);
+        $registry->method('get')->willReturn([]);
+        $registry->expects(self::once())->method('set')->with(
+            self::equalTo('cleverreach'),
+            self::equalTo('token_' . hash('xxh3', $config->getLoginName())),
+            self::equalTo($item),
+        );
+
+        $content = json_encode([
+            'expires_in'   => 3600,
+            'access_token' => $token,
+        ]);
+
+        $body = new Stream('php://temp', 'wb+');
+        $body->write($content);
+        $body->rewind();
+
+        $url = (new Uri($config->getRestUrl()))->withPath('/oauth/token.php');
+        $options = [
+            RequestOptions::FORM_PARAMS => [
+                'grant_type' => 'client_credentials',
+            ],
+            RequestOptions::AUTH => [
+               $config->getLoginName(),
+                $config->getPassword(),
+            ],
+        ];
+        $response = new Response(200, [], $body);
+
+        $requestFactory = $this->createMock(RequestFactory::class);
+        $requestFactory->expects(self::once())->method('request')->with(
+            self::equalTo($url),
+            self::equalTo('POST'),
+            self::equalTo($options),
+        )->willReturn($response);
+
         $rest = $this->createMock(RestService::class);
         $rest->expects(self::once())->method('setUrl')->with(self::equalTo('https://api.cleverreach.com'));
-        $rest->expects(self::once())->method('post')->with(self::equalTo('/login'), self::equalTo($params))->willReturn($token);
         $rest->expects(self::once())->method('setBearerToken')->with(self::equalTo($token));
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = new ApiService(
+            $config,
+            $rest,
+            new NullLogger(),
+            $registry,
+            $context,
+            $requestFactory,
+        );
         $subject->connect();
 
         // Calling again must not do anything
@@ -75,7 +131,7 @@ class ApiServiceTest extends LocalBaseTestCase
             self::equalTo($expectedList)
         )->willReturn($result);
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         self::assertTrue($subject->addReceiversToGroup($receivers, $groupId));
@@ -100,7 +156,7 @@ class ApiServiceTest extends LocalBaseTestCase
         $rest = $this->createMock(RestService::class);
         $rest->expects(self::once())->method('delete')->with('/groups.json/123/receivers/456');
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $subject->removeReceiversFromGroup('456');
@@ -112,7 +168,7 @@ class ApiServiceTest extends LocalBaseTestCase
         $rest = $this->createMock(RestService::class);
         $rest->expects(self::once())->method('put')->with('/groups.json/123/receivers/456/setactive');
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $subject->activateReceiversInGroup('456');
@@ -124,7 +180,7 @@ class ApiServiceTest extends LocalBaseTestCase
         $rest = $this->createMock(RestService::class);
         $rest->expects(self::once())->method('put')->with('/groups.json/123/receivers/456/setinactive');
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $subject->disableReceiversInGroup('456');
@@ -139,7 +195,7 @@ class ApiServiceTest extends LocalBaseTestCase
             self::equalTo('/groups.json/456')
         )->willReturn($expected);
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $actual = $subject->getGroup(456);
@@ -154,7 +210,7 @@ class ApiServiceTest extends LocalBaseTestCase
             self::equalTo('/groups.json/456/receivers/123')
         )->willReturn(['some' => 'not used info']);
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $result = $subject->isReceiverOfGroup(123, 456);
@@ -174,7 +230,7 @@ class ApiServiceTest extends LocalBaseTestCase
             self::equalTo('/groups.json/456/receivers/123')
         )->willThrowException($exception);
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $result = $subject->isReceiverOfGroup(123, 456);
@@ -199,7 +255,7 @@ class ApiServiceTest extends LocalBaseTestCase
 
         $expected = Receiver::make($data);
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $actual = $subject->getReceiverOfGroup(123, 456);
@@ -219,7 +275,7 @@ class ApiServiceTest extends LocalBaseTestCase
             self::equalTo('/groups.json/456/receivers/123')
         )->willThrowException($exception);
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $result = $subject->getReceiverOfGroup(123, 456);
@@ -242,7 +298,7 @@ class ApiServiceTest extends LocalBaseTestCase
             self::equalTo('/groups.json/456/receivers/123')
         )->willReturn($data);
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $result = $subject->isReceiverOfGroupAndActive(123, 456);
@@ -265,7 +321,7 @@ class ApiServiceTest extends LocalBaseTestCase
             self::equalTo('/groups.json/456/receivers/123')
         )->willReturn($data);
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
 
         $result = $subject->isReceiverOfGroupAndActive(123, 456);
@@ -296,7 +352,7 @@ class ApiServiceTest extends LocalBaseTestCase
             ])
         );
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
         $subject->sendSubscribeMail($email, $formId, $groupId);
     }
@@ -326,7 +382,7 @@ class ApiServiceTest extends LocalBaseTestCase
             ])
         );
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
         $subject->sendSubscribeMail($email, $formId, $groupId);
     }
@@ -355,7 +411,7 @@ class ApiServiceTest extends LocalBaseTestCase
             ])
         );
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
         $subject->sendUnsubscribeMail($email, $formId, $groupId);
     }
@@ -385,7 +441,7 @@ class ApiServiceTest extends LocalBaseTestCase
             ])
         );
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
         $subject->sendUnsubscribeMail($email, $formId, $groupId);
     }
@@ -405,7 +461,7 @@ class ApiServiceTest extends LocalBaseTestCase
             ])
         );
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
         $subject->setAttributeOfReceiver($email, $attribute, $value);
     }
@@ -424,8 +480,24 @@ class ApiServiceTest extends LocalBaseTestCase
             ])
         );
 
-        $subject = new ApiService($this->getConfiguration(), $rest, new NullLogger());
+        $subject = $this->createSubject($rest);
         $subject->disableConnect();
         $subject->deleteReceiver($email, $groupId);
+    }
+
+    private function createSubject(
+        RestService $rest,
+        ?Registry $registry = null,
+        ?Context $context = null,
+        ?RequestFactory $requestFactory = null,
+    ): ApiService {
+        return new ApiService(
+            $this->getConfiguration(),
+            $rest,
+            new NullLogger(),
+            $registry ?? $this->createStub(Registry::class),
+            $context ?? $this->createStub(Context::class),
+            $requestFactory ?? $this->createStub(RequestFactory::class),
+        );
     }
 }

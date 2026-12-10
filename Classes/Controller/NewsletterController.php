@@ -10,6 +10,7 @@ use Supseven\Cleverreach\DTO\Subscriber;
 use Supseven\Cleverreach\Service\ConfigurationService;
 use Supseven\Cleverreach\Service\SubscriptionService;
 use Supseven\Cleverreach\Validation\Validator\OptinValidator;
+use Supseven\Cleverreach\Validation\Validator\OptoutValidator;
 use TYPO3\CMS\Extbase\Annotation\IgnoreValidation;
 use TYPO3\CMS\Extbase\Annotation\Validate;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
@@ -54,11 +55,12 @@ class NewsletterController extends ActionController
             $this->redirect('optinForm');
         }
 
-        $groupId = $receiver->groupId;
-        $formId = (int)$this->configurationService->getNewsletterForGroup($groupId)['formId'];
-        $subscription = new Subscriber($receiver->email, $groupId, $formId);
+        foreach ($receiver->getGroups() as $groupId) {
+            $formId = (int)$this->configurationService->getCurrentNewsletters()[$groupId]['formId'];
+            $subscription = new Subscriber($receiver->email, $groupId, $formId);
 
-        $this->subscriptionService->subscribe($subscription);
+            $this->subscriptionService->subscribe($subscription);
+        }
 
         $uri = $this->uriBuilder->reset()->setCreateAbsoluteUri(true)->setTargetPageUid((int)$this->settings['redirect']['optin'])->build();
 
@@ -82,21 +84,22 @@ class NewsletterController extends ActionController
     }
 
     /**
-     * @Validate(validator="\Supseven\Cleverreach\Validation\Validator\OptoutValidator", param="receiver")
      * @param RegistrationRequest|null $receiver
      * @return ResponseInterface
      */
+    #[Validate(['validator' => OptoutValidator::class, 'param' => 'receiver'])]
     public function optoutSubmitAction(?RegistrationRequest $receiver = null): ResponseInterface
     {
         if (!$receiver) {
             return $this->redirect('optinForm');
         }
 
-        $groupId = $receiver->groupId;
-        $formId = (int)$this->configurationService->getNewsletterForGroup($groupId)['formId'];
-        $subscription = new Subscriber($receiver->email, $groupId, $formId);
+        foreach ($receiver->getGroups() as $groupId) {
+            $formId = (int)$this->configurationService->getCurrentNewsletters()[$groupId]['formId'];
+            $subscription = new Subscriber($receiver->email, $groupId, $formId);
 
-        $this->subscriptionService->unsubscribe($subscription);
+            $this->subscriptionService->unsubscribe($subscription);
+        }
 
         $uri = $this->uriBuilder->reset()
             ->setCreateAbsoluteUri(true)

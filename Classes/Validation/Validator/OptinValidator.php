@@ -7,11 +7,12 @@ namespace Supseven\Cleverreach\Validation\Validator;
 use Supseven\Cleverreach\DTO\RegistrationRequest;
 use Supseven\Cleverreach\Service\ApiService;
 use Supseven\Cleverreach\Service\ConfigurationService;
+use TYPO3\CMS\Core\Utility\MathUtility;
 use TYPO3\CMS\Extbase\Validation\Error;
 use TYPO3\CMS\Extbase\Validation\Validator\AbstractValidator;
 
 /**
- * Validate data of a reciver DTO for opt in process
+ * Validate data of a reciver DTO for opt-in process
  *
  * @author Georg Großberger <g.grossberger@supseven.at>
  */
@@ -43,20 +44,28 @@ class OptinValidator extends AbstractValidator
             $this->result->forProperty('agreed')->addError(new Error('Not accepted', 10003));
         }
 
-        $newsletter = $this->configurationService->getNewsletterForGroup($value->groupId);
+        $newsletters = $this->configurationService->getCurrentNewsletters();
 
-        if (!is_array($newsletter) && empty($newsletter['formId'])) {
+        if (empty($newsletters)) {
+            $this->result->forProperty('groupId')->addError(new Error('no group ID', 1594194662));
+        }
+
+        if (empty($value->getGroups()) || count($value->getGroups()) > count($newsletters)) {
             $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 10004));
         }
 
-        if ($this->configurationService->isTestEmail($email)) {
-            return;
-        }
+        foreach ($value->getGroups() as $groupId) {
+            if (strlen((string)$groupId) < 1 || strlen((string)$groupId) > 32 || !MathUtility::canBeInterpretedAsInteger($groupId)) {
+                $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 10004));
+            } elseif (empty($newsletters[$groupId]['formId'])) {
+                $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 10004));
+            } elseif (!$this->configurationService->isTestEmail($email)) {
+                $receiver = $this->apiService->getReceiverOfGroup($value->email, $groupId);
 
-        $receiver = $this->apiService->getReceiverOfGroup($value->email, $value->groupId);
-
-        if ($receiver && $receiver->isActive()) {
-            $this->addError('already registered', 10005);
+                if ($receiver && $receiver->isActive()) {
+                    $this->result->forProperty('groupId')->addError(new Error('already registered', 10005));
+                }
+            }
         }
     }
 }

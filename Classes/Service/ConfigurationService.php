@@ -110,17 +110,15 @@ class ConfigurationService implements SingletonInterface
     public function getNewsletterForGroup(string|int $groupId): ?array
     {
         $groupId = (string)$groupId;
-        $result = null;
         $newsletters = $this->getCurrentNewsletters();
 
         foreach ($newsletters as $newsletter) {
             if ((string)$newsletter['groupId'] === $groupId) {
-                $result = $newsletter;
-                break;
+                return $newsletter;
             }
         }
 
-        return $result;
+        return null;
     }
 
     protected function getNewsletters(int $uid): ?array

@@ -42,19 +42,20 @@ class OptoutValidator extends AbstractValidator
         }
 
         $newsletters = $this->configurationService->getCurrentNewsletters();
+        $allowedGroupIds = array_map(static fn ($id) => (int)$id, array_column($newsletters, 'groupId'));
 
-        if (empty($newsletters)) {
+        if (empty($allowedGroupIds)) {
             $this->result->forProperty('groupId')->addError(new Error('no group IDs configured', 1594195300));
         }
 
-        if (empty($value->getGroups()) || count($value->getGroups()) > count($newsletters)) {
+        if (empty($value->getGroups()) || count($value->getGroups()) > count($allowedGroupIds)) {
             $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 20004));
         }
 
         foreach ($value->getGroups() as $groupId) {
             if (strlen((string)$groupId) < 1 || strlen((string)$groupId) > 32 || !MathUtility::canBeInterpretedAsInteger($groupId)) {
                 $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 10004));
-            } elseif (empty($newsletters[$groupId]['formId'])) {
+            } elseif (!in_array($groupId, $allowedGroupIds)) {
                 $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 20004));
             } elseif (!$this->configurationService->isTestEmail($email)
                 && !$this->apiService->isReceiverOfGroup($value->email, $groupId)) {

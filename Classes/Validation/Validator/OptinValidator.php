@@ -45,19 +45,20 @@ class OptinValidator extends AbstractValidator
         }
 
         $newsletters = $this->configurationService->getCurrentNewsletters();
+        $allowedGroupIds = array_map(static fn ($id) => (int)$id, array_column($newsletters, 'groupId'));
 
         if (empty($newsletters)) {
             $this->result->forProperty('groupId')->addError(new Error('no group ID', 1594194662));
         }
 
-        if (empty($value->getGroups()) || count($value->getGroups()) > count($newsletters)) {
+        if (empty($value->getGroups()) || count($value->getGroups()) > count($allowedGroupIds)) {
             $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 10004));
         }
 
         foreach ($value->getGroups() as $groupId) {
             if (strlen((string)$groupId) < 1 || strlen((string)$groupId) > 32 || !MathUtility::canBeInterpretedAsInteger($groupId)) {
                 $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 10004));
-            } elseif (empty($newsletters[$groupId]['formId'])) {
+            } elseif (!in_array($groupId, $allowedGroupIds)) {
                 $this->result->forProperty('groupId')->addError(new Error('unknown newsletter', 10004));
             } elseif (!$this->configurationService->isTestEmail($email)) {
                 $receiver = $this->apiService->getReceiverOfGroup($value->email, $groupId);

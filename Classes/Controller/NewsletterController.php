@@ -56,7 +56,7 @@ class NewsletterController extends ActionController
         }
 
         foreach ($receiver->getGroups() as $groupId) {
-            $formId = (int)$this->configurationService->getCurrentNewsletters()[$groupId]['formId'];
+            $formId = (int)$this->configurationService->getNewsletterForGroup($groupId);
             $subscription = new Subscriber($receiver->email, $groupId, $formId);
 
             $this->subscriptionService->subscribe($subscription);
@@ -95,7 +95,7 @@ class NewsletterController extends ActionController
         }
 
         foreach ($receiver->getGroups() as $groupId) {
-            $formId = (int)$this->configurationService->getCurrentNewsletters()[$groupId]['formId'];
+            $formId = (int)$this->configurationService->getNewsletterForGroup($groupId);
             $subscription = new Subscriber($receiver->email, $groupId, $formId);
 
             $this->subscriptionService->unsubscribe($subscription);

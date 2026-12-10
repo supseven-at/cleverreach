@@ -107,17 +107,20 @@ class OptInValidatorTest extends LocalBaseTestCase
         $config = $this->createStub(ConfigurationService::class);
         $config->method('isTestEmail')->willReturn(false);
         $config->method('getCurrentNewsletters')->willReturn([
-            1 => [
-                'label'  => 'FirstNewsletter',
-                'formId' => '2',
+            10 => [
+                'groupId' => '1',
+                'label'   => 'FirstNewsletter',
+                'formId'  => '2',
             ],
-            67 => [
-                'label'  => 'Second Newsletter',
-                'formId' => '76',
+            20 => [
+                'groupId' => '67',
+                'label'   => 'Second Newsletter',
+                'formId'  => '76',
             ],
-            89 => [
-                'label'  => 'Third Newsletter',
-                'formId' => '98',
+            30 => [
+                'groupId' => '89',
+                'label'   => 'Third Newsletter',
+                'formId'  => '98',
             ],
         ]);
 
